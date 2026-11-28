@@ -6,6 +6,17 @@ workflows:
     environment:
       java: 21
     scripts:
+      - name: Verify google-services.json for Firebase AI
+        script: |
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            python3 -c "import base64, os, pathlib; pathlib.Path('app/google-services.json').write_bytes(base64.b64decode(os.environ['GOOGLE_SERVICES_JSON']))"
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON env var"
+          fi
+          if [ ! -f app/google-services.json ]; then
+            echo "WARNING: app/google-services.json is missing! Gemini AI requires app/google-services.json in the repo or GOOGLE_SERVICES_JSON env var."
+          else
+            echo "Verified app/google-services.json is present."
+          fi
       - name: Restore debug signing keystore
         script: |
           if [ ! -f debug.keystore ]; then

@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -288,7 +289,12 @@ fun ObscuraApp(viewModel: ObscuraViewModel = viewModel()) {
                     }
                 }
                 VerticalDivider(color = ObsidianBorder)
-                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .imePadding()
+                ) {
                     mainContent(Modifier.weight(1f).fillMaxWidth())
                     PersistentMcpCommandBar(
                         commandInput = uiState.mcpCommandInput,
@@ -301,15 +307,21 @@ fun ObscuraApp(viewModel: ObscuraViewModel = viewModel()) {
                 }
             }
         } else {
-            // Mobile-First Sleek Bottom Navigation + Persistent AI MCP Command Bar
+            // Mobile-First Sleek Bottom Navigation + Keyboard-Aware Persistent AI MCP Command Bar
+            val density = LocalDensity.current
+            val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets.safeDrawing,
+                contentWindowInsets = WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                ),
                 bottomBar = {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(ObsidianSurface)
+                            .imePadding()
                     ) {
                         PersistentMcpCommandBar(
                             commandInput = uiState.mcpCommandInput,
@@ -319,37 +331,39 @@ fun ObscuraApp(viewModel: ObscuraViewModel = viewModel()) {
                             onSend = { viewModel.sendMcpCommand(null) },
                             onOpenHub = { viewModel.setMcpSheetOpen(true) }
                         )
-                        NavigationBar(
-                            containerColor = ObsidianSurface,
-                            tonalElevation = 0.dp
-                        ) {
-                            navItems.forEach { item ->
-                                val selected = uiState.activeTab == item.tab
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { viewModel.selectTab(item.tab) },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                            contentDescription = item.tab.title
-                                        )
-                                    },
-                                    label = {
-                                        Text(
-                                            text = item.tab.title,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1
-                                        )
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = TacticalCyan,
-                                        selectedTextColor = TacticalCyan,
-                                        indicatorColor = TacticalCyanContainer,
-                                        unselectedIconColor = TextSecondaryDark,
-                                        unselectedTextColor = TextSecondaryDark
-                                    ),
-                                    modifier = Modifier.testTag("nav_bar_${item.tab.name.lowercase()}")
-                                )
+                        if (!isImeVisible) {
+                            NavigationBar(
+                                containerColor = ObsidianSurface,
+                                tonalElevation = 0.dp
+                            ) {
+                                navItems.forEach { item ->
+                                    val selected = uiState.activeTab == item.tab
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { viewModel.selectTab(item.tab) },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                                contentDescription = item.tab.title
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = item.tab.title,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1
+                                            )
+                                        },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = TacticalCyan,
+                                            selectedTextColor = TacticalCyan,
+                                            indicatorColor = TacticalCyanContainer,
+                                            unselectedIconColor = TextSecondaryDark,
+                                            unselectedTextColor = TextSecondaryDark
+                                        ),
+                                        modifier = Modifier.testTag("nav_bar_${item.tab.name.lowercase()}")
+                                    )
+                                }
                             }
                         }
                     }

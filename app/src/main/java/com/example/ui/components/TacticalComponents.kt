@@ -447,7 +447,8 @@ fun McpAgentModalSheet(
                 .fillMaxWidth()
                 .fillMaxHeight(0.84f)
                 .padding(horizontal = 16.dp)
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .imePadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -508,13 +509,13 @@ fun McpAgentModalSheet(
                 if (messages.isEmpty()) {
                     TacticalCard(modifier = Modifier.align(Alignment.Center).fillMaxWidth()) {
                         Text(
-                            text = "Bilingual Tactical MCP Intelligence",
+                            text = "Obscura MCP Agent (বাংলা / English)",
                             style = MaterialTheme.typography.titleMedium,
                             color = TacticalCyan
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Ask in Bangla or English to inspect the active page's DOM & Markdown — extract links, prices, tables, JSON, translations, or deep summaries.",
+                            text = "প্রথমে উপরের URL বারে যেকোনো ওয়েবসাইট খুলুন, তারপর এই বক্সে বাংলা বা ইংরেজিতে যেকোনো কমান্ড লিখুন (অথবা সরাসরি প্রশ্ন করুন):\n\n• \"এই পেজটি বাংলায় সংক্ষেপে বলো\"\n• \"এই পেজ থেকে সব লিংক ও দাম বের করো\"\n• \"Summarize this page\"\n• \"Extract all tables as JSON\"",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

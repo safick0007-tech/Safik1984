@@ -84,31 +84,31 @@ fun BrowserScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     IconButton(
                         onClick = onBack,
                         enabled = uiState.canGoBack,
-                        modifier = Modifier.size(40.dp).testTag("browser_back_button")
+                        modifier = Modifier.size(34.dp).testTag("browser_back_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(20.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(18.dp))
                     }
                     IconButton(
                         onClick = onForward,
                         enabled = uiState.canGoForward,
-                        modifier = Modifier.size(40.dp).testTag("browser_forward_button")
+                        modifier = Modifier.size(34.dp).testTag("browser_forward_button")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward", modifier = Modifier.size(20.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward", modifier = Modifier.size(18.dp))
                     }
                     IconButton(
                         onClick = onReload,
                         enabled = uiState.activePage != null || uiState.addressInput.isNotBlank(),
-                        modifier = Modifier.size(40.dp).testTag("browser_reload_button")
+                        modifier = Modifier.size(34.dp).testTag("browser_reload_button")
                     ) {
                         if (uiState.isLoadingPage) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = TacticalCyan)
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = TacticalCyan)
                         } else {
-                            Icon(Icons.Default.Refresh, contentDescription = "Reload", modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.Refresh, contentDescription = "Reload", modifier = Modifier.size(18.dp))
                         }
                     }
 
