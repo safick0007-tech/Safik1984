@@ -1,0 +1,35 @@
+workflows:
+  android-apk-build:
+    name: Obscura AI Browser - Android APK
+    max_build_duration: 60
+    instance_type: linux_x2
+    environment:
+      java: 21
+    scripts:
+      - name: Restore debug signing keystore
+        script: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+              echo "Restored debug.keystore from debug.keystore.base64"
+            else
+              keytool -genkey -v -keystore debug.keystore -storepass android \
+                -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+                -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+              echo "Generated fallback debug.keystore"
+            fi
+          fi
+      - name: Ensure Android SDK 36.1 and Gradle 9.3.1
+        script: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36.1" \
+            "build-tools;36.0.0" || true
+          curl -fsSL https://services.gradle.org/distributions/gradle-9.3.1-bin.zip -o /tmp/gradle-9.3.1.zip
+          unzip -q -o /tmp/gradle-9.3.1.zip -d /tmp/gradle-dist
+          echo "export PATH=/tmp/gradle-dist/gradle-9.3.1/bin:\$PATH" >> "$CM_ENV"
+      - name: Build Android APK
+        script: |
+          gradle :app:assembleDebug --no-daemon --stacktrace
+    artifacts:
+      - app/build/outputs/apk/debug/*.apk
+      - app/build/outputs/apk/**/*.apk
