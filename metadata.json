@@ -1,0 +1,6 @@
+{
+  "name": "Obscura AI Browser",
+  "description": "Tactical mobile-first stealth AI browser with multi-layer smart fetch, SSRF guard, DOM & accessibility inspector, JS console, MCP agent, data extraction, and batch automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
