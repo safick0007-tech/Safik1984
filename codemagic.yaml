@@ -2,7 +2,7 @@ workflows:
   android-apk-build:
     name: Obscura AI Browser - Android APK
     max_build_duration: 60
-    instance_type: linux_x2
+    instance_type: mac_mini_m2
     environment:
       java: 21
     scripts:
@@ -10,7 +10,7 @@ workflows:
         script: |
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
+              python3 -c "import base64, pathlib; pathlib.Path('debug.keystore').write_bytes(base64.b64decode(pathlib.Path('debug.keystore.base64').read_text()))"
               echo "Restored debug.keystore from debug.keystore.base64"
             else
               keytool -genkey -v -keystore debug.keystore -storepass android \
@@ -21,15 +21,17 @@ workflows:
           fi
       - name: Ensure Android SDK 36.1 and Gradle 9.3.1
         script: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-36.1" \
-            "build-tools;36.0.0" || true
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          SDKMANAGER="$(command -v sdkmanager || echo "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager")"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            yes | "$SDKMANAGER" "platforms;android-36.1" "platforms;android-36" "build-tools;36.0.0" || true
+          fi
           curl -fsSL https://services.gradle.org/distributions/gradle-9.3.1-bin.zip -o /tmp/gradle-9.3.1.zip
           unzip -q -o /tmp/gradle-9.3.1.zip -d /tmp/gradle-dist
-          echo "export PATH=/tmp/gradle-dist/gradle-9.3.1/bin:\$PATH" >> "$CM_ENV"
       - name: Build Android APK
         script: |
-          gradle :app:assembleDebug --no-daemon --stacktrace
+          /tmp/gradle-dist/gradle-9.3.1/bin/gradle :app:assembleDebug --no-daemon --stacktrace
     artifacts:
       - app/build/outputs/apk/debug/*.apk
       - app/build/outputs/apk/**/*.apk
