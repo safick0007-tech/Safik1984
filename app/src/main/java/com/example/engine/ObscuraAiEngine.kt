@@ -1,5 +1,6 @@
 package com.example.engine
 
+import android.content.Context
 import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -16,20 +17,24 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "ObscuraAiEngine"
+private const val MODEL_ULTRA_FAST = "gemini-3.5-flash-lite"
 private const val MODEL_FLASH = "gemini-3.8-flash"
 
 /**
  * Obscura MCP Agent & Automatic Search-Grounded Fallback Engine backed by Firebase AI Logic.
- * Supports Bangla & English natural language commands, structured JSON extraction,
- * batch page summarization, and automatic Google Search Grounding fallback.
+ * Uses ultra-fast gemini-3.5-flash-lite for instant Bangla/English MCP chat & batch summaries,
+ * and gemini-3.8-flash for Search Grounding fallback and structured JSON extraction.
  */
-class ObscuraAiEngine {
+class ObscuraAiEngine(private val appContext: Context) {
 
     private fun verifyFirebaseInitialized() {
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseApp.initializeApp(appContext)
+        }
         val ready = runCatching { FirebaseApp.getInstance() }.isSuccess
         if (!ready) {
             throw IllegalStateException(
-                "FirebaseApp is not initialized. Ensure app/google-services.json is included in your GitHub/Codemagic build before assembling the APK."
+                "FirebaseApp is not initialized. Your APK was built without app/google-services.json. Copy app/google-services.json into your GitHub repo's app/ folder (or download the APK directly from AI Studio) and rebuild."
             )
         }
     }
@@ -37,7 +42,11 @@ class ObscuraAiEngine {
     private val mcpAgentModel by lazy {
         verifyFirebaseInitialized()
         Firebase.ai.generativeModel(
-            modelName = MODEL_FLASH
+            modelName = MODEL_ULTRA_FAST,
+            generationConfig = generationConfig {
+                temperature = 0.4f
+                maxOutputTokens = 1024
+            }
         )
     }
 
@@ -76,7 +85,7 @@ class ObscuraAiEngine {
         """.trimIndent()
 
         try {
-            val response = withTimeout(60_000L) {
+            val response = withTimeout(45_000L) {
                 groundedSearchModel.generateContent(prompt)
             }
             val markdown = response.text?.trim().orEmpty()
@@ -93,7 +102,7 @@ class ObscuraAiEngine {
             }
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Grounded fallback timed out for $url", e)
-            Result.failure(Exception("AI Search Fallback timed out after 60s."))
+            Result.failure(Exception("AI Search Fallback timed out. Please retry."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -103,9 +112,8 @@ class ObscuraAiEngine {
     }
 
     /**
-     * Streams an MCP Agent response in Bangla or English grounded on the active page's
-     * Markdown, DOM metadata, and extracted links. Automatically falls back to unary
-     * generateContent if SSE streaming stalls on mobile/emulator proxies.
+     * Ultra-fast streaming MCP Agent in Bangla or English grounded on the active page's
+     * Markdown and links. Uses gemini-3.5-flash-lite with a snappy 10s SSE-stall fallback.
      */
     fun streamMcpCommand(
         command: String,
@@ -113,39 +121,33 @@ class ObscuraAiEngine {
         extractedData: ExtractedDataBundle
     ): Flow<String> = flow {
         val pageContext = if (activePage != null) {
-            val linksSample = extractedData.links.take(30)
-                .joinToString("\n") { "- [${it.text}](${it.href})" }
+            val linksSample = extractedData.links.take(20)
+                .joinToString("\n") { "- ${it.text}: ${it.href}" }
             """
-            ACTIVE PAGE URL: ${activePage.finalUrl}
-            PAGE TITLE: ${activePage.title}
-            FETCH LAYER: ${activePage.fetchSource.badge}
-            MARKDOWN CONTENT (truncated to 12,000 chars):
-            ${activePage.cleanMarkdown.take(12_000)}
-
-            EXTRACTED LINKS SAMPLE:
+            URL: ${activePage.finalUrl}
+            TITLE: ${activePage.title}
+            CONTENT:
+            ${activePage.cleanMarkdown.take(6_500)}
+            LINKS:
             $linksSample
             """.trimIndent()
         } else {
-            "NO ACTIVE PAGE LOADED YET. Reply conversationally, explain how to use Obscura MCP Agent, or answer the user's question directly."
+            "No webpage is currently loaded. Answer directly and concisely."
         }
 
         val prompt = """
-            You are Obscura MCP Agent (obscura-mcp), a tactical browser intelligence assistant inside Obscura AI Browser.
-            You fluently understand and respond in BOTH Bangla (বাংলা) and English — always match the user's language!
-            If the user writes in Bangla (e.g. "এই পেজ থেকে সব লিংক ও দাম বের করো"), reply cleanly in Bangla.
-            If the user asks for JSON, tables, or structured extraction, output clean, well-formatted Markdown or JSON.
-
+            You are Obscura MCP Agent inside Obscura AI Browser.
+            Reply quickly, concisely, and accurately in the exact language the user used (Bangla or English).
             $pageContext
 
-            USER COMMAND:
-            $command
+            USER: $command
         """.trimIndent()
 
         val accumulated = StringBuilder()
         var streamStalled = false
 
         try {
-            withTimeout(20_000L) {
+            withTimeout(10_000L) {
                 mcpAgentModel.generateContentStream(prompt).collect { chunk ->
                     val piece = chunk.text.orEmpty()
                     if (piece.isNotEmpty()) {
@@ -156,16 +158,14 @@ class ObscuraAiEngine {
             }
         } catch (e: TimeoutCancellationException) {
             if (accumulated.isBlank()) {
-                Log.w(TAG, "SSE stream produced no chunks within 20s; falling back to unary generateContent", e)
+                Log.w(TAG, "SSE stream stalled >10s; falling back to unary generateContent", e)
                 streamStalled = true
-            } else {
-                Log.w(TAG, "SSE stream timed out after partial output; keeping received text", e)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (accumulated.isBlank()) {
-                Log.w(TAG, "SSE stream failed before first chunk (${e.localizedMessage}); trying unary generateContent", e)
+                Log.w(TAG, "SSE stream error (${e.localizedMessage}); trying unary generateContent", e)
                 streamStalled = true
             } else {
                 throw e
@@ -174,7 +174,7 @@ class ObscuraAiEngine {
 
         if (streamStalled && accumulated.isBlank()) {
             try {
-                val response = withTimeout(45_000L) {
+                val response = withTimeout(35_000L) {
                     mcpAgentModel.generateContent(prompt)
                 }
                 val unaryText = response.text?.trim().orEmpty()
@@ -185,7 +185,7 @@ class ObscuraAiEngine {
                     throw IllegalStateException("MCP Agent returned an empty response.")
                 }
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "MCP Agent unary fallback also timed out", e)
+                Log.e(TAG, "MCP Agent unary fallback timed out", e)
                 throw Exception("MCP Agent timed out. Please check your internet connection and retry.")
             } catch (e: CancellationException) {
                 throw e
@@ -201,20 +201,18 @@ class ObscuraAiEngine {
     /**
      * Generates raw valid JSON from the active page based on a custom user extraction schema prompt.
      */
-    suspend fun extractCustomJson(instruction: String, activePage: FetchedPage): Result<String> {
+    suspend fun extractCustomJson(instruction: String, activePage: FetchedPage): Result<String> = withContext(Dispatchers.IO) {
         val prompt = """
-            Extract structured JSON from the following webpage according to the user's request.
-            Output ONLY raw valid JSON (object or array).
+            Extract structured JSON from this webpage. Output ONLY raw valid JSON.
             URL: ${activePage.finalUrl}
             TITLE: ${activePage.title}
             REQUEST: $instruction
-
-            PAGE CONTENT:
-            ${activePage.cleanMarkdown.take(14_000)}
+            CONTENT:
+            ${activePage.cleanMarkdown.take(9_000)}
         """.trimIndent()
 
-        return try {
-            val response = withTimeout(60_000L) {
+        try {
+            val response = withTimeout(45_000L) {
                 jsonExtractionModel.generateContent(prompt)
             }
             val text = response.text?.trim().orEmpty()
@@ -225,7 +223,7 @@ class ObscuraAiEngine {
             }
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "JSON extraction timed out", e)
-            Result.failure(Exception("JSON extraction timed out after 60s."))
+            Result.failure(Exception("JSON extraction timed out."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -235,18 +233,18 @@ class ObscuraAiEngine {
     }
 
     /**
-     * Concise AI summary used by Batch URL Runner and Automation Workflow AI Extract steps.
+     * Ultra-fast AI summary used by Batch URL Runner and Automation Workflow AI Extract steps.
      */
-    suspend fun summarizeOrExtract(instruction: String, url: String, contentText: String): Result<String> {
+    suspend fun summarizeOrExtract(instruction: String, url: String, contentText: String): Result<String> = withContext(Dispatchers.IO) {
         val prompt = """
-            Target URL: $url
+            URL: $url
             Task: $instruction
             Content:
-            ${contentText.take(10_000)}
+            ${contentText.take(6_500)}
         """.trimIndent()
 
-        return try {
-            val response = withTimeout(60_000L) {
+        try {
+            val response = withTimeout(35_000L) {
                 mcpAgentModel.generateContent(prompt)
             }
             val text = response.text?.trim().orEmpty()
@@ -254,7 +252,7 @@ class ObscuraAiEngine {
             else Result.failure(IllegalStateException("Empty AI output."))
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "AI batch/workflow call timed out", e)
-            Result.failure(Exception("AI task timed out after 60s."))
+            Result.failure(Exception("AI task timed out."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

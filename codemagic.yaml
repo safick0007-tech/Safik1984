@@ -13,10 +13,12 @@ workflows:
             echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON env var"
           fi
           if [ ! -f app/google-services.json ]; then
-            echo "WARNING: app/google-services.json is missing! Gemini AI requires app/google-services.json in the repo or GOOGLE_SERVICES_JSON env var."
-          else
-            echo "Verified app/google-services.json is present."
+            echo "ERROR: app/google-services.json is missing from your GitHub repo!"
+            echo "AI Studio omits google-services.json when exporting to GitHub."
+            echo "Fix: Upload app/google-services.json into the app/ folder of your GitHub repo, OR set GOOGLE_SERVICES_JSON (base64) in Codemagic Environment Variables."
+            exit 1
           fi
+          echo "Verified app/google-services.json is present."
       - name: Restore debug signing keystore
         script: |
           if [ ! -f debug.keystore ]; then

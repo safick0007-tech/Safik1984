@@ -87,7 +87,7 @@ class ObscuraViewModel(application: Application) : AndroidViewModel(application)
     private val database = ObscuraDatabase.getInstance(application)
     private val settingsStore = ObscuraSettingsStore(application)
     private val repository = ObscuraRepository(database.obscuraDao(), settingsStore)
-    private val aiEngine = ObscuraAiEngine()
+    private val aiEngine = ObscuraAiEngine(application)
     private val networkEngine = ObscuraNetworkEngine(aiEngine)
 
     val settings: StateFlow<ObscuraSettings> = repository.settings
